@@ -1,0 +1,188 @@
+{
+  "entities": {
+    "Capsule": {
+      "title": "Capsule",
+      "description": "Public login-free time capsule configuration with server-enforced unlock timestamp.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "seasonYear": {
+          "type": "number"
+        },
+        "unlockAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "unlockTimestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "skin": {
+          "type": "string",
+          "enum": ["midnight", "silver", "rose", "pine", "champagne"]
+        },
+        "promptText": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "accepting": {
+          "type": "boolean"
+        },
+        "messageCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "slug",
+        "displayName",
+        "seasonYear",
+        "unlockAt",
+        "unlockTimestamp",
+        "skin",
+        "promptText",
+        "accepting",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bead": {
+      "title": "Bead",
+      "description": "Public non-sensitive visual charm representing a sealed message inside the vault.",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "style": {
+          "type": "string",
+          "enum": ["love-letter", "hug", "star", "vinyl", "moon"]
+        },
+        "slot": {
+          "type": "number"
+        },
+        "senderInitial": {
+          "type": "string",
+          "maxLength": 2
+        },
+        "anonymous": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["entryId", "style", "slot", "senderInitial", "anonymous", "createdAt"]
+    },
+    "Entry": {
+      "title": "Entry",
+      "description": "Immutable time-locked message payload readable only after the capsule unlockTimestamp has passed on the server clock.",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "capsuleId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "style": {
+          "type": "string",
+          "enum": ["love-letter", "hug", "star", "vinyl", "moon"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["note", "song", "memory"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "anonymous": {
+          "type": "boolean"
+        },
+        "songTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "songArtist": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "songUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "mood": {
+          "type": "string",
+          "enum": ["grateful", "hopeful", "funny", "nostalgic", "loving"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "entryId",
+        "capsuleId",
+        "style",
+        "kind",
+        "message",
+        "senderName",
+        "anonymous",
+        "songTitle",
+        "songArtist",
+        "songUrl",
+        "mood",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/capsules/{capsuleId}": {
+      "schema": { "$ref": "#/entities/Capsule" },
+      "description": "Public shareable vault config fetched by exact slug only."
+    },
+    "/capsules/{capsuleId}/beads/{entryId}": {
+      "schema": { "$ref": "#/entities/Bead" },
+      "description": "Public visual charms displayed tumbling inside the glass vault."
+    },
+    "/capsules/{capsuleId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/Entry" },
+      "description": "Immutable time-locked messages strictly unreadable until server request.time >= parent unlockTimestamp."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "coure mio's capsule",
+  "description": "An interactive New Year 2027 digital time capsule where friends drop sealed notes, songs, and keepsake charms for coure mio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

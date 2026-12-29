@@ -1,0 +1,186 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCapsuleSlug(id) {
+      return id is string && id.size() >= 3 && id.size() <= 32 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStyle(val) {
+      return val is string && val in ['love-letter', 'hug', 'star', 'vinyl', 'moon'];
+    }
+
+    function isValidSkin(val) {
+      return val is string && val in ['midnight', 'silver', 'rose', 'pine', 'champagne'];
+    }
+
+    function isValidMood(val) {
+      return val is string && val in ['grateful', 'hopeful', 'funny', 'nostalgic', 'loving'];
+    }
+
+    function isValidKind(val) {
+      return val is string && val in ['note', 'song', 'memory'];
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidCapsule(data, capsuleId) {
+      return data.slug is string && data.slug == capsuleId && isValidCapsuleSlug(data.slug)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.seasonYear is number && data.seasonYear >= 2025 && data.seasonYear <= 2100
+        && data.unlockAt is string && data.unlockAt.size() >= 10 && data.unlockAt.size() <= 40
+        && data.unlockTimestamp is timestamp
+        && isValidSkin(data.skin)
+        && data.promptText is string && data.promptText.size() <= 160
+        && data.accepting is bool
+        && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 5000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBead(data, entryId) {
+      return data.entryId is string && data.entryId == entryId && isValidId(data.entryId)
+        && isValidStyle(data.style)
+        && data.slot is number && data.slot >= 1 && data.slot <= 5
+        && data.senderInitial is string && data.senderInitial.size() <= 2
+        && data.anonymous is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEntry(data, capsuleId, entryId) {
+      return data.entryId is string && data.entryId == entryId && isValidId(data.entryId)
+        && data.capsuleId is string && data.capsuleId == capsuleId && isValidCapsuleSlug(data.capsuleId)
+        && isValidStyle(data.style)
+        && isValidKind(data.kind)
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1200
+        && data.senderName is string && data.senderName.size() <= 60
+        && data.anonymous is bool
+        && data.songTitle is string && data.songTitle.size() <= 120
+        && data.songArtist is string && data.songArtist.size() <= 120
+        && data.songUrl is string && data.songUrl.size() <= 300
+        && isValidMood(data.mood)
+        && data.createdAt is timestamp;
+    }
+
+    function capsuleDoc(capsuleId) {
+      return get(/databases/$(database)/documents/capsules/$(capsuleId));
+    }
+
+    function capsuleDocAfter(capsuleId) {
+      return getAfter(/databases/$(database)/documents/capsules/$(capsuleId));
+    }
+
+    function isUnlockedByServerTime(capsuleId) {
+      return exists(/databases/$(database)/documents/capsules/$(capsuleId))
+        && request.time >= capsuleDoc(capsuleId).data.unlockTimestamp;
+    }
+
+    // ---------- /capsules/{capsuleId} (login-free public-by-slug vault) ----------
+    match /capsules/{capsuleId} {
+      allow get: if isValidCapsuleSlug(capsuleId);
+      allow list: if false;
+
+      allow create: if isValidCapsuleSlug(capsuleId)
+        && incoming().keys().hasAll([
+          'slug', 'displayName', 'seasonYear', 'unlockAt', 'unlockTimestamp',
+          'skin', 'promptText', 'accepting', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'slug', 'displayName', 'seasonYear', 'unlockAt', 'unlockTimestamp',
+          'skin', 'promptText', 'accepting', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidCapsule(incoming(), capsuleId)
+        && (incoming().messageCount == 0 || incoming().messageCount == 1)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidCapsuleSlug(capsuleId)
+        && isValidCapsule(incoming(), capsuleId)
+        && existing().accepting == true
+        && incoming().slug == existing().slug
+        && incoming().displayName == existing().displayName
+        && incoming().seasonYear == existing().seasonYear
+        && incoming().unlockAt == existing().unlockAt
+        && incoming().unlockTimestamp == existing().unlockTimestamp
+        && incoming().skin == existing().skin
+        && incoming().promptText == existing().promptText
+        && incoming().accepting == existing().accepting
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().messageCount == existing().messageCount + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt']);
+
+      allow delete: if false;
+
+      // ---------- /capsules/{capsuleId}/beads/{entryId} (public visual charms) ----------
+      match /beads/{entryId} {
+        allow get: if isValidCapsuleSlug(capsuleId) && isValidId(entryId);
+        allow list: if isValidCapsuleSlug(capsuleId);
+
+        allow create: if isValidCapsuleSlug(capsuleId)
+          && isValidId(entryId)
+          && incoming().keys().hasAll([
+            'entryId', 'style', 'slot', 'senderInitial', 'anonymous', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'entryId', 'style', 'slot', 'senderInitial', 'anonymous', 'createdAt'
+          ])
+          && isValidBead(incoming(), entryId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/capsules/$(capsuleId))
+          && capsuleDocAfter(capsuleId).data.accepting == true
+          && existsAfter(/databases/$(database)/documents/capsules/$(capsuleId)/entries/$(entryId));
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // ---------- /capsules/{capsuleId}/entries/{entryId} (immutable time-locked notes) ----------
+      match /entries/{entryId} {
+        allow get: if isValidCapsuleSlug(capsuleId)
+          && isValidId(entryId)
+          && isUnlockedByServerTime(capsuleId);
+
+        allow list: if isValidCapsuleSlug(capsuleId)
+          && isUnlockedByServerTime(capsuleId);
+
+        allow create: if isValidCapsuleSlug(capsuleId)
+          && isValidId(entryId)
+          && incoming().keys().hasAll([
+            'entryId', 'capsuleId', 'style', 'kind', 'message',
+            'senderName', 'anonymous', 'songTitle', 'songArtist', 'songUrl',
+            'mood', 'createdAt'
+          ])
+          && incoming().keys().hasOnly([
+            'entryId', 'capsuleId', 'style', 'kind', 'message',
+            'senderName', 'anonymous', 'songTitle', 'songArtist', 'songUrl',
+            'mood', 'createdAt'
+          ])
+          && isValidEntry(incoming(), capsuleId, entryId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/capsules/$(capsuleId))
+          && capsuleDocAfter(capsuleId).data.accepting == true
+          && existsAfter(/databases/$(database)/documents/capsules/$(capsuleId)/beads/$(entryId));
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}
